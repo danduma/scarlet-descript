@@ -9,12 +9,36 @@ import {
   RotateCcw,
   Scissors,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Timer,
   X,
 } from "lucide-react";
 import type { CutSpan, ScriptParagraph, ScriptWord } from "../../shared/types";
-import { formatDurationCompact, formatTime } from "../lib/format";
+import { formatDurationCompact, formatTime } from "@/lib/format";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface TranscriptEditorProps {
   paragraphs: ScriptParagraph[];
@@ -70,12 +94,10 @@ export function TranscriptEditor({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const userScrolledAtRef = useRef(0);
 
-  // Clear selection when transcript changes significantly (e.g. after a cut)
   useEffect(() => {
     setSelection(null);
   }, [words.length]);
 
-  // Active word index for playhead highlighting
   const currentWordIndex = useMemo(() => {
     if (!words.length) return -1;
     let lo = 0;
@@ -91,13 +113,9 @@ export function TranscriptEditor({
         hi = mid - 1;
       }
     }
-    if (best >= 0 && currentTime <= words[best]!.end + 0.35) {
-      return best;
-    }
     return best;
   }, [words, currentTime]);
 
-  // Smooth auto-scroll to active word during playback
   useEffect(() => {
     if (!playing || currentWordIndex < 0) return;
     if (Date.now() - userScrolledAtRef.current < 2500) return;
@@ -112,7 +130,6 @@ export function TranscriptEditor({
     }
   }, [currentWordIndex, playing]);
 
-  // Search matches
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
@@ -155,7 +172,6 @@ export function TranscriptEditor({
     [matches, words, onSeek]
   );
 
-  // Fillers and long pauses summary
   const fillerWords = useMemo(() => words.filter((w) => w.isFiller), [words]);
   const longPauses = useMemo(() => {
     const out: Array<{ afterWord: ScriptWord; start: number; end: number; duration: number }> = [];
@@ -170,7 +186,6 @@ export function TranscriptEditor({
     return out;
   }, [words, pauseThreshold]);
 
-  // Selection range helpers
   const selStart = selection ? Math.min(selection.from, selection.to) : -1;
   const selEnd = selection ? Math.max(selection.from, selection.to) : -1;
   const selectedWords = useMemo(() => {
@@ -184,11 +199,11 @@ export function TranscriptEditor({
     setSelection(null);
   }, [selectedWords, busy, onCutWords]);
 
-  // Keyboard shortcuts for Descript-style Delete/Backspace & Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const inInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
+      const inInput =
+        target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
       if (inInput) return;
 
       if ((e.key === "Backspace" || e.key === "Delete") && selectedWords.length > 0) {
@@ -242,15 +257,14 @@ export function TranscriptEditor({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-[#0d0e11]">
-      {/* Smart Cleanup & Search Toolbar */}
-      <div className="px-5 py-2.5 border-b border-[#1e212b] bg-[#111318] flex flex-wrap items-center gap-2.5">
-        {/* Search */}
-        <div className="relative flex items-center bg-[#181b23] border border-[#262a36] rounded-lg px-2.5 py-1.5 min-w-[210px] flex-1 max-w-xs focus-within:border-rose-500/60">
-          <Search className="w-3.5 h-3.5 text-zinc-500 mr-2 shrink-0" />
-          <input
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      {/* Sub-toolbar */}
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4">
+        {/* Search Input */}
+        <div className="relative flex w-full max-w-xs items-center">
+          <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+          <Input
             ref={searchInputRef}
-            type="text"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -265,347 +279,374 @@ export function TranscriptEditor({
                 e.currentTarget.blur();
               }
             }}
-            placeholder="Search script… (⌘F)"
-            className="bg-transparent text-xs text-zinc-100 placeholder-zinc-500 outline-none w-full"
+            placeholder="Find in script…"
+            className="h-8 pl-8 pr-20 text-xs"
           />
-          {search && (
-            <div className="flex items-center gap-1 ml-1 shrink-0">
-              <span className="text-[11px] font-mono text-zinc-400">
+          {search ? (
+            <div className="absolute right-1 flex items-center gap-0.5">
+              <span className="px-1 font-mono text-[11px] tabular-nums text-muted-foreground">
                 {matches.length ? `${Math.min(matchIdx + 1, matches.length)}/${matches.length}` : "0"}
               </span>
               {matches.length > 1 && (
                 <>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={() => jumpToMatch(matchIdx - 1)}
-                    className="p-0.5 text-zinc-400 hover:text-white"
+                    aria-label="Previous match"
                   >
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  </button>
-                  <button
+                    <ChevronUp />
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={() => jumpToMatch(matchIdx + 1)}
-                    className="p-0.5 text-zinc-400 hover:text-white"
+                    aria-label="Next match"
                   >
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </button>
+                    <ChevronDown />
+                  </Button>
                 </>
               )}
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => setSearch("")}
-                className="p-0.5 text-zinc-400 hover:text-white"
+                aria-label="Clear search"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
+                <X />
+              </Button>
             </div>
+          ) : (
+            <Kbd className="pointer-events-none absolute right-2 text-[10px]">⌘F</Kbd>
           )}
         </div>
 
-        {/* Toggle inline struck-through cuts */}
-        <button
-          type="button"
-          onClick={() => setShowCuts((v) => !v)}
-          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition-colors ${
-            showCuts
-              ? "bg-[#1b1e28] border-[#2e3344] text-zinc-200"
-              : "bg-transparent border-[#222530] text-zinc-500 hover:text-zinc-300"
-          }`}
-          title="Toggle struck-through cut words inline"
-        >
-          {showCuts ? <Eye className="w-3.5 h-3.5 text-rose-400" /> : <EyeOff className="w-3.5 h-3.5" />}
-          <span>Cuts ({cuts.length})</span>
-        </button>
-
-        {/* Filler word highlight + 1-click remove */}
-        <div className="flex items-center rounded-lg border border-amber-500/30 bg-amber-500/10 overflow-hidden">
-          <button
+        {/* Right Controls: Cuts toggle + Pause threshold Select + Cleanup Dropdown */}
+        <div className="flex items-center gap-2">
+          <Button
             type="button"
-            onClick={() => setHighlightFillers((v) => !v)}
-            className={`px-2.5 py-1.5 text-xs font-medium flex items-center gap-1.5 transition-colors ${
-              highlightFillers ? "text-amber-300" : "text-zinc-400"
-            }`}
-            title="Toggle filler word highlighting"
+            variant={showCuts ? "secondary" : "outline"}
+            size="sm"
+            onClick={() => setShowCuts((v) => !v)}
+            className="h-8 text-xs"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{fillerWords.length} fillers</span>
-          </button>
-          {fillerWords.length > 0 && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onCutAllFillers(fillerWords)}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border-l border-amber-500/30 disabled:opacity-50 transition-colors"
-              title="Cut all detected filler words in Scarlet"
-            >
-              Cut all
-            </button>
-          )}
-        </div>
+            {showCuts ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+            <span>Cuts</span>
+            <Badge variant="outline" className="ml-0.5 h-4 px-1 font-mono text-[10px] font-normal">
+              {cuts.length}
+            </Badge>
+          </Button>
 
-        {/* Long pauses threshold + 1-click trim */}
-        <div className="flex items-center rounded-lg border border-sky-500/30 bg-sky-500/10 overflow-hidden">
-          <div className="px-2.5 py-1.5 text-xs font-medium text-sky-300 flex items-center gap-1.5">
-            <Timer className="w-3.5 h-3.5" />
-            <span>{longPauses.length} pauses ≥</span>
-            <select
-              value={pauseThreshold}
-              onChange={(e) => onPauseThresholdChange(Number(e.target.value))}
-              className="bg-[#151822] text-sky-200 rounded px-1 py-0.5 text-[11px] font-mono outline-none border border-sky-500/30 cursor-pointer"
-            >
-              <option value={0.5}>0.5s</option>
-              <option value={0.75}>0.75s</option>
-              <option value={1.0}>1.0s</option>
-              <option value={1.5}>1.5s</option>
-              <option value={2.0}>2.0s</option>
-            </select>
-          </div>
-          {longPauses.length > 0 && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onTrimAllPauses(longPauses, 0.35)}
-              className="px-2.5 py-1.5 text-xs font-semibold bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 border-l border-sky-500/30 disabled:opacity-50 transition-colors"
-              title="Shorten all long pauses to 0.35s in Scarlet"
-            >
-              Trim to 0.35s
-            </button>
-          )}
+          <Select
+            value={String(pauseThreshold)}
+            onValueChange={(v) => onPauseThresholdChange(Number(v))}
+          >
+            <SelectTrigger size="sm" className="h-8 w-[124px] text-xs">
+              <Timer className="size-3.5 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value="0.5">Pauses ≥ 0.5s</SelectItem>
+              <SelectItem value="0.75">Pauses ≥ 0.75s</SelectItem>
+              <SelectItem value="1">Pauses ≥ 1.0s</SelectItem>
+              <SelectItem value="1.5">Pauses ≥ 1.5s</SelectItem>
+              <SelectItem value="2">Pauses ≥ 2.0s</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" disabled={busy}>
+                <SlidersHorizontal className="size-3.5" />
+                <span>Cleanup</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                Batch actions in Scarlet
+              </DropdownMenuLabel>
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  disabled={busy || fillerWords.length === 0}
+                  onSelect={() => void onCutAllFillers(fillerWords)}
+                >
+                  <Sparkles className="size-3.5" />
+                  <span className="flex-1">Cut all filler words</span>
+                  <span className="font-mono text-xs text-muted-foreground">{fillerWords.length}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={busy || longPauses.length === 0}
+                  onSelect={() => void onTrimAllPauses(longPauses, 0.35)}
+                >
+                  <Timer className="size-3.5" />
+                  <span className="flex-1">Trim pauses to 0.35s</span>
+                  <span className="font-mono text-xs text-muted-foreground">{longPauses.length}</span>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={highlightFillers}
+                onCheckedChange={(v) => setHighlightFillers(Boolean(v))}
+              >
+                Underline filler words
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                checked={showCuts}
+                onCheckedChange={(v) => setShowCuts(Boolean(v))}
+              >
+                Show struck-through cuts
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
-      {/* Floating Selection Action Bar */}
+      {/* Contextual Selection Action Bar */}
       {selectedWords.length > 0 && (
-        <div className="px-5 py-2 bg-rose-950/50 border-b border-rose-500/40 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-200 text-xs font-semibold shrink-0">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Badge variant="secondary" className="shrink-0 font-mono text-[11px] font-normal">
               {selectedWords.length} {selectedWords.length === 1 ? "word" : "words"}
-            </span>
-            <span className="text-xs font-mono text-rose-300/80 shrink-0">
+            </Badge>
+            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
               {formatTime(selectedWords[0]!.start)} – {formatTime(selectedWords[selectedWords.length - 1]!.end)} (
               {formatDurationCompact(
                 Math.max(0.05, selectedWords[selectedWords.length - 1]!.end - selectedWords[0]!.start)
               )}
               )
             </span>
-            <span className="text-xs text-zinc-300 truncate italic">
+            <Separator orientation="vertical" className="h-3.5" />
+            <span className="truncate text-xs text-muted-foreground">
               “{selectedWords.map((w) => w.text).join(" ")}”
             </span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={() => onSeek(selectedWords[0]!.start, true)}
-              className="px-2.5 py-1 rounded-lg bg-[#1c1f2b] hover:bg-[#262a3a] text-zinc-200 text-xs flex items-center gap-1 transition-colors"
             >
-              <Play className="w-3 h-3" />
+              <Play />
               Play
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="destructive"
+              size="xs"
               disabled={busy}
               onClick={() => void handleCutSelected()}
-              className="px-3 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition-colors shadow"
             >
-              <Scissors className="w-3.5 h-3.5" />
-              Cut in Scarlet (⌫)
-            </button>
-            <button
+              <Scissors />
+              Cut
+              <Kbd className="ml-0.5 bg-white/15 text-white">⌫</Kbd>
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => setSelection(null)}
-              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10"
-              title="Clear selection (Esc)"
+              aria-label="Clear selection"
             >
-              <X className="w-3.5 h-3.5" />
-            </button>
+              <X />
+            </Button>
           </div>
         </div>
       )}
 
-      {/* Scrollable Descript Script Document */}
+      {/* Prose Reading Canvas */}
       <div
         ref={scrollRef}
         onScroll={() => {
           userScrolledAtRef.current = Date.now();
         }}
-        className="flex-1 overflow-y-auto px-6 py-6 space-y-3 select-none"
+        className="flex-1 overflow-y-auto select-none"
       >
-        {paragraphs.length === 0 ? (
-          <div className="text-center py-20 text-zinc-500 text-sm">
-            No transcribed dialogue words found on this timeline yet.
-          </div>
-        ) : (
-          paragraphs.map((para) => {
-            const isDragTarget = dragOver === para.index && dragFrom !== null && dragFrom !== para.index;
-            return (
-              <div
-                key={para.id}
-                draggable={!busy}
-                onDragStart={(e) => {
-                  // Only start paragraph drag when initiated from the drag handle or paragraph header
-                  const handle = (e.target as HTMLElement).closest("[data-drag-handle]");
-                  if (!handle && e.target !== e.currentTarget) {
-                    e.preventDefault();
-                    return;
-                  }
-                  setDragFrom(para.index);
-                  e.dataTransfer.effectAllowed = "move";
-                  e.dataTransfer.setData("text/plain", String(para.index));
-                }}
-                onDragOver={(e) => {
-                  if (dragFrom === null) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "move";
-                  if (dragOver !== para.index) setDragOver(para.index);
-                }}
-                onDragLeave={() => {
-                  if (dragOver === para.index) setDragOver(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const from = dragFrom;
-                  setDragFrom(null);
-                  setDragOver(null);
-                  if (from !== null && from !== para.index && !busy) {
-                    void onReorderParagraph(from, para.index);
-                  }
-                }}
-                onDragEnd={() => {
-                  setDragFrom(null);
-                  setDragOver(null);
-                }}
-                className={`group/para relative flex gap-3 rounded-xl px-3.5 py-3 border transition-all ${
-                  isDragTarget
-                    ? "border-rose-500 bg-rose-500/10 ring-1 ring-rose-500/40"
-                    : dragFrom === para.index
-                      ? "opacity-40 border-[#2b3040] bg-[#141720]"
-                      : "border-transparent hover:border-[#222634] hover:bg-[#13151c]"
-                }`}
-              >
-                {/* Left Gutter: Drag Handle + Timestamp + Speaker */}
-                <div className="w-20 shrink-0 flex flex-col items-end pt-1 gap-1">
-                  <div className="flex items-center gap-1">
-                    <span
-                      data-drag-handle="true"
-                      draggable
-                      onDragStart={(e) => {
-                        e.stopPropagation();
-                        setDragFrom(para.index);
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData("text/plain", String(para.index));
-                      }}
-                      title="Drag to reorder this paragraph in Scarlet's timeline"
-                      className="cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-300 opacity-40 group-hover/para:opacity-100 transition-opacity p-0.5 rounded"
-                    >
-                      <GripVertical className="w-3.5 h-3.5" />
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onSeek(para.start, true)}
-                      className="text-[11px] font-mono tabular-nums text-zinc-500 hover:text-rose-400 transition-colors"
-                      title={`Jump to ${formatTime(para.start)}`}
-                    >
-                      {formatTime(para.start)}
-                    </button>
-                  </div>
-                  {para.speaker && (
-                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#1d202b] text-zinc-400 truncate max-w-full">
-                      {para.speaker}
-                    </span>
-                  )}
-                </div>
-
-                {/* Flowing Descript Text */}
-                <div className="flex-1 text-[16px] leading-[1.85] text-zinc-100 font-normal tracking-[-0.005em]">
-                  {para.tokens.map((tok, ti) => {
-                    if (tok.kind === "word") {
-                      const w = tok.word;
-                      const isCurrent = w.docIndex === currentWordIndex;
-                      const isSelected = selStart >= 0 && w.docIndex >= selStart && w.docIndex <= selEnd;
-                      const isCurrentMatch =
-                        activeMatch !== null &&
-                        w.docIndex >= activeMatch.start &&
-                        w.docIndex <= activeMatch.end;
-                      const isMatch = !isCurrentMatch && matchSet.has(w.docIndex);
-                      const showFillerStyle = highlightFillers && w.isFiller && !isCurrent && !isSelected;
-
-                      return (
-                        <span key={w.id}>
-                          {ti > 0 && " "}
-                          <span
-                            data-doc-idx={w.docIndex}
-                            data-current={isCurrent ? "true" : undefined}
-                            data-selected={isSelected ? "true" : undefined}
-                            data-match={isCurrentMatch ? "current" : isMatch ? "true" : undefined}
-                            onMouseDown={(e) => {
-                              if (e.button !== 0) return;
-                              e.preventDefault();
-                              handleWordMouseDown(w.docIndex, e.shiftKey);
-                            }}
-                            onMouseEnter={() => handleWordMouseEnter(w.docIndex)}
-                            onClick={(e) => handleWordClick(w, e.shiftKey)}
-                            onDoubleClick={() => handleWordDoubleClick(w)}
-                            title={`${formatTime(w.start, true)} · Click to seek, drag or double-click to select${
-                              w.isFiller ? " · Filler word" : ""
-                            }`}
-                            className={`word-chip inline rounded px-0.5 py-0.5 cursor-pointer hover:bg-white/10 ${
-                              showFillerStyle
-                                ? "underline decoration-amber-400/90 decoration-2 underline-offset-4 text-amber-200 bg-amber-500/10"
-                                : ""
-                            }`}
-                          >
-                            {w.text}
-                          </span>
-                        </span>
-                      );
-                    }
-
-                    if (tok.kind === "pause") {
-                      return (
-                        <span key={tok.id} className="inline-flex items-center mx-1.5 align-middle">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void onTrimPause(tok.afterWord, tok.start, tok.end, 0.35)}
-                            title={`Long pause (${tok.duration.toFixed(1)}s) — click to trim to 0.35s in Scarlet`}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-mono bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 transition-colors disabled:opacity-50"
-                          >
-                            <Timer className="w-3 h-3" />
-                            <span>{tok.duration.toFixed(1)}s</span>
-                          </button>
-                        </span>
-                      );
-                    }
-
-                    // Inline struck-through cut span with 1-click Restore
-                    if (!showCuts) return null;
-                    const c = tok.cut;
-                    return (
-                      <span
-                        key={c.id}
-                        className="inline-flex items-baseline gap-1 mx-1 px-1.5 py-0.5 rounded bg-zinc-800/70 border border-zinc-700/60 align-baseline group/cut"
-                        title={`Cut at ${formatTime(c.joinAt, true)} (${c.duration.toFixed(1)}s removed) — click Restore to put back in Scarlet`}
-                      >
-                        <span className="line-through text-zinc-500 text-[13.5px] decoration-zinc-500/80">
-                          {c.text.length > 90 ? `${c.text.slice(0, 90)}…` : c.text}
-                        </span>
+        <div className="mx-auto max-w-[74ch] px-6 py-8">
+          {paragraphs.length === 0 ? (
+            <div className="py-24 text-center">
+              <p className="text-sm font-medium text-foreground">No transcribed dialogue on this timeline</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Transcribe a clip in Scarlet and it will appear here automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {paragraphs.map((para) => {
+                const isDropTarget = dragOver === para.index && dragFrom !== null && dragFrom !== para.index;
+                return (
+                  <div
+                    key={para.id}
+                    draggable={!busy}
+                    onDragStart={(e) => {
+                      const handle = (e.target as HTMLElement).closest("[data-drag-handle]");
+                      if (!handle && e.target !== e.currentTarget) {
+                        e.preventDefault();
+                        return;
+                      }
+                      setDragFrom(para.index);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(para.index));
+                    }}
+                    onDragOver={(e) => {
+                      if (dragFrom === null) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOver !== para.index) setDragOver(para.index);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOver === para.index) setDragOver(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const from = dragFrom;
+                      setDragFrom(null);
+                      setDragOver(null);
+                      if (from !== null && from !== para.index && !busy) {
+                        void onReorderParagraph(from, para.index);
+                      }
+                    }}
+                    onDragEnd={() => {
+                      setDragFrom(null);
+                      setDragOver(null);
+                    }}
+                    className={`group/para relative flex gap-4 rounded-md px-2 py-1.5 transition-colors ${
+                      isDropTarget
+                        ? "border-t-2 border-foreground pt-2"
+                        : dragFrom === para.index
+                          ? "opacity-40"
+                          : "hover:bg-muted/35"
+                    }`}
+                  >
+                    {/* Quiet Left Margin: Drag Handle + Timestamp + Speaker */}
+                    <div className="flex w-16 shrink-0 flex-col items-end gap-0.5 pt-1">
+                      <div className="flex items-center gap-0.5">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              data-drag-handle="true"
+                              draggable
+                              onDragStart={(e) => {
+                                e.stopPropagation();
+                                setDragFrom(para.index);
+                                e.dataTransfer.effectAllowed = "move";
+                                e.dataTransfer.setData("text/plain", String(para.index));
+                              }}
+                              className="cursor-grab rounded p-0.5 text-muted-foreground/40 opacity-0 transition-opacity hover:text-foreground active:cursor-grabbing group-hover/para:opacity-100"
+                            >
+                              <GripVertical className="size-3.5" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="left">Drag to reorder section</TooltipContent>
+                        </Tooltip>
                         <button
                           type="button"
-                          disabled={busy}
-                          onClick={() => void onRestoreCut(c)}
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 transition-colors disabled:opacity-50"
+                          onClick={() => onSeek(para.start, true)}
+                          className="font-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:text-foreground"
                         >
-                          <RotateCcw className="w-2.5 h-2.5" />
-                          Restore
+                          {formatTime(para.start)}
                         </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })
-        )}
+                      </div>
+                      {para.speaker && (
+                        <span className="max-w-full truncate text-[10px] text-muted-foreground/75">
+                          {para.speaker}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Editable Transcript Body */}
+                    <p className="flex-1 text-[15px] leading-7 tracking-[-0.006em] text-foreground/95">
+                      {para.tokens.map((tok, ti) => {
+                        if (tok.kind === "word") {
+                          const w = tok.word;
+                          const isCurrent = w.docIndex === currentWordIndex;
+                          const isSelected = selStart >= 0 && w.docIndex >= selStart && w.docIndex <= selEnd;
+                          const isCurrentMatch =
+                            activeMatch !== null &&
+                            w.docIndex >= activeMatch.start &&
+                            w.docIndex <= activeMatch.end;
+                          const isMatch = !isCurrentMatch && matchSet.has(w.docIndex);
+                          const showFillerStyle = highlightFillers && w.isFiller && !isCurrent && !isSelected;
+
+                          return (
+                            <span key={w.id}>
+                              {ti > 0 && " "}
+                              <span
+                                data-doc-idx={w.docIndex}
+                                data-current={isCurrent ? "true" : undefined}
+                                data-selected={isSelected ? "true" : undefined}
+                                data-match={isCurrentMatch ? "current" : isMatch ? "true" : undefined}
+                                onMouseDown={(e) => {
+                                  if (e.button !== 0) return;
+                                  e.preventDefault();
+                                  handleWordMouseDown(w.docIndex, e.shiftKey);
+                                }}
+                                onMouseEnter={() => handleWordMouseEnter(w.docIndex)}
+                                onClick={(e) => handleWordClick(w, e.shiftKey)}
+                                onDoubleClick={() => handleWordDoubleClick(w)}
+                                className={`word-chip inline cursor-pointer rounded-[3px] px-0.5 py-px hover:bg-accent ${
+                                  showFillerStyle
+                                    ? "underline decoration-muted-foreground/80 decoration-dotted decoration-2 underline-offset-4"
+                                    : ""
+                                }`}
+                              >
+                                {w.text}
+                              </span>
+                            </span>
+                          );
+                        }
+
+                        if (tok.kind === "pause") {
+                          return (
+                            <Tooltip key={tok.id}>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void onTrimPause(tok.afterWord, tok.start, tok.end, 0.35)}
+                                  className="mx-1 inline-flex items-center rounded border bg-muted px-1.5 py-0 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                                >
+                                  {tok.duration.toFixed(1)}s
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>Click to trim pause to 0.35s</TooltipContent>
+                            </Tooltip>
+                          );
+                        }
+
+                        if (!showCuts) return null;
+                        const c = tok.cut;
+                        return (
+                          <span
+                            key={c.id}
+                            className="group/cut mx-1 inline-flex items-baseline gap-1 rounded bg-muted/60 px-1.5 py-px align-baseline"
+                          >
+                            <span className="text-[13.5px] text-muted-foreground/75 line-through decoration-muted-foreground/60">
+                              {c.text.length > 84 ? `${c.text.slice(0, 84)}…` : c.text}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void onRestoreCut(c)}
+                              className="inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                              title={`Restore cut at ${formatTime(c.joinAt, true)}`}
+                            >
+                              <RotateCcw className="size-2.5" />
+                              <span>Restore</span>
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
