@@ -74,6 +74,7 @@ export function TranscriptEditor({
   const [matchIdx, setMatchIdx] = useState(0);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
+  const [isDraggingText, setIsDraggingText] = useState(false);
 
   const draggingSelectionRef = useRef(false);
   const anchorRef = useRef<number | null>(null);
@@ -208,10 +209,30 @@ export function TranscriptEditor({
   useEffect(() => {
     const endDrag = () => {
       draggingSelectionRef.current = false;
+      setIsDraggingText(false);
     };
     window.addEventListener("mouseup", endDrag);
     return () => window.removeEventListener("mouseup", endDrag);
   }, []);
+
+  /** Find nearest word docIndex inside a paragraph when pointer lands on whitespace between words or at line edges. */
+  const findNearestWordInContainer = (container: HTMLElement, clientX: number, clientY: number): number | null => {
+    const nodes = container.querySelectorAll<HTMLElement>("[data-doc-idx]");
+    let bestIdx: number | null = null;
+    let bestScore = Infinity;
+    for (const node of nodes) {
+      const r = node.getBoundingClientRect();
+      const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
+      const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
+      // Strongly prefer words on the same line
+      const score = dy * 20 + dx;
+      if (score < bestScore) {
+        bestScore = score;
+        bestIdx = Number(node.dataset.docIdx);
+      }
+    }
+    return bestIdx;
+  };
 
   const handleWordMouseDown = (docIndex: number, shiftKey: boolean) => {
     if (shiftKey && anchorRef.current !== null) {
@@ -221,6 +242,7 @@ export function TranscriptEditor({
     }
     anchorRef.current = docIndex;
     draggingSelectionRef.current = true;
+    setIsDraggingText(true);
     movedRef.current = false;
   };
 
@@ -496,17 +518,6 @@ export function TranscriptEditor({
                 return (
                   <div
                     key={para.id}
-                    draggable={!busy}
-                    onDragStart={(e) => {
-                      const handle = (e.target as HTMLElement).closest("[data-drag-handle]");
-                      if (!handle && e.target !== e.currentTarget) {
-                        e.preventDefault();
-                        return;
-                      }
-                      setDragFrom(para.index);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", String(para.index));
-                    }}
                     onDragOver={(e) => {
                       if (dragFrom === null) return;
                       e.preventDefault();
@@ -544,12 +555,16 @@ export function TranscriptEditor({
                           data-drag-handle="true"
                           data-tooltip="Drag to reorder section"
                           data-side="left"
-                          draggable
+                          draggable={!busy}
                           onDragStart={(e) => {
                             e.stopPropagation();
                             setDragFrom(para.index);
                             e.dataTransfer.effectAllowed = "move";
                             e.dataTransfer.setData("text/plain", String(para.index));
+                          }}
+                          onDragEnd={() => {
+                            setDragFrom(null);
+                            setDragOver(null);
                           }}
                           className="cursor-grab rounded p-0.5 text-muted-foreground/40 opacity-0 transition-opacity hover:text-foreground active:cursor-grabbing group-hover/para:opacity-100"
                         >
@@ -570,13 +585,46 @@ export function TranscriptEditor({
                       )}
                     </div>
 
-                    {/* Editable Transcript Body */}
-                    <p className="flex-1 text-[15px] leading-7 tracking-[-0.006em] text-foreground/95">
+                    {/* Editable Transcript Body — behaves like continuous prose text */}
+                    <p
+                      className="flex-1 cursor-text text-[15px] leading-7 tracking-[-0.006em] text-foreground/95"
+                      onMouseDown={(e) => {
+                        if (e.button !== 0) return;
+                        const target = e.target as HTMLElement;
+                        if (target.closest("button")) return;
+                        e.preventDefault();
+                        const wordEl = target.closest<HTMLElement>("[data-doc-idx]");
+                        const idx = wordEl
+                          ? Number(wordEl.dataset.docIdx)
+                          : findNearestWordInContainer(e.currentTarget, e.clientX, e.clientY);
+                        if (idx !== null && !Number.isNaN(idx)) {
+                          handleWordMouseDown(idx, e.shiftKey);
+                        }
+                      }}
+                      onMouseMove={(e) => {
+                        if (!draggingSelectionRef.current) return;
+                        const target = e.target as HTMLElement;
+                        const wordEl = target.closest<HTMLElement>("[data-doc-idx]");
+                        const idx = wordEl
+                          ? Number(wordEl.dataset.docIdx)
+                          : findNearestWordInContainer(e.currentTarget, e.clientX, e.clientY);
+                        if (idx !== null && !Number.isNaN(idx)) {
+                          handleWordMouseEnter(idx);
+                        }
+                      }}
+                    >
                       {para.tokens.map((tok, ti) => {
                         if (tok.kind === "word") {
                           const w = tok.word;
+                          const prevTok = ti > 0 ? para.tokens[ti - 1] : null;
                           const isCurrent = w.docIndex === currentWordIndex;
                           const isSelected = selStart >= 0 && w.docIndex >= selStart && w.docIndex <= selEnd;
+                          const prevSelected =
+                            prevTok?.kind === "word" &&
+                            selStart >= 0 &&
+                            prevTok.word.docIndex >= selStart &&
+                            prevTok.word.docIndex <= selEnd;
+                          const spaceSelected = isSelected && prevSelected;
                           const isCurrentMatch =
                             activeMatch !== null &&
                             w.docIndex >= activeMatch.start &&
@@ -586,21 +634,28 @@ export function TranscriptEditor({
 
                           return (
                             <span key={w.id}>
-                              {ti > 0 && " "}
+                              {ti > 0 && (
+                                <span
+                                  className="word-space py-0.5"
+                                  data-selected={spaceSelected ? "true" : undefined}
+                                >
+                                  {" "}
+                                </span>
+                              )}
                               <span
                                 data-doc-idx={w.docIndex}
                                 data-current={isCurrent ? "true" : undefined}
                                 data-selected={isSelected ? "true" : undefined}
+                                data-selected-start={isSelected && w.docIndex === selStart ? "true" : undefined}
+                                data-selected-end={isSelected && w.docIndex === selEnd ? "true" : undefined}
                                 data-match={isCurrentMatch ? "current" : isMatch ? "true" : undefined}
-                                onMouseDown={(e) => {
-                                  if (e.button !== 0) return;
-                                  e.preventDefault();
-                                  handleWordMouseDown(w.docIndex, e.shiftKey);
-                                }}
-                                onMouseEnter={() => handleWordMouseEnter(w.docIndex)}
                                 onClick={(e) => handleWordClick(w, e.shiftKey)}
                                 onDoubleClick={() => handleWordDoubleClick(w)}
-                                className={`word-chip inline cursor-pointer rounded-[3px] px-0.5 py-px hover:bg-accent ${
+                                className={`word-chip inline cursor-text py-0.5 ${
+                                  !isDraggingText && !isSelected && !isCurrent
+                                    ? "hover:underline hover:decoration-muted-foreground/35 hover:underline-offset-4"
+                                    : ""
+                                } ${
                                   showFillerStyle
                                     ? "underline decoration-muted-foreground/80 decoration-dotted decoration-2 underline-offset-4"
                                     : ""

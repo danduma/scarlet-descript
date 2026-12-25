@@ -16,24 +16,38 @@
 }
 
 .word-chip {
-  transition: background-color 80ms ease, color 80ms ease;
+  transition: background-color 60ms ease, color 60ms ease;
 }
 
 .word-chip[data-current="true"] {
   background-color: var(--foreground);
   color: var(--background);
+  border-radius: 2px;
 }
 
-.word-chip[data-selected="true"]:not([data-current="true"]) {
-  background-color: color-mix(in oklch, var(--foreground) 16%, transparent);
+.word-chip[data-selected="true"]:not([data-current="true"]),
+.word-space[data-selected="true"] {
+  background-color: color-mix(in oklch, var(--foreground) 18%, transparent);
   color: var(--foreground);
+}
+
+.word-chip[data-selected-start="true"]:not([data-current="true"]) {
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+}
+
+.word-chip[data-selected-end="true"]:not([data-current="true"]) {
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
 }
 
 .word-chip[data-match="true"]:not([data-current="true"]):not([data-selected="true"]) {
   background-color: oklch(0.82 0.14 85 / 0.25);
+  border-radius: 2px;
 }
 
 .word-chip[data-match="current"] {
   background-color: oklch(0.82 0.16 85);
   color: oklch(0.16 0 0);
+  border-radius: 2px;
 }
