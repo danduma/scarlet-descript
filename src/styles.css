@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2b2f3c transparent;
+  }
+}
+
+.word-chip {
+  transition: background-color 80ms ease, color 80ms ease;
+}
+
+.word-chip[data-current="true"] {
+  background-color: #f43f5e;
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.5);
+}
+
+.word-chip[data-selected="true"]:not([data-current="true"]) {
+  background-color: rgba(244, 63, 94, 0.28);
+  color: #fff1f2;
+}
+
+.word-chip[data-match="true"]:not([data-current="true"]):not([data-selected="true"]) {
+  background-color: rgba(245, 158, 11, 0.25);
+  color: #fef3c7;
+}
+
+.word-chip[data-match="current"] {
+  background-color: #f59e0b;
+  color: #111318;
+}
