@@ -1,13 +1,7 @@
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react";
 import type { CutSpan, ScarletTimeline } from "../../shared/types";
 import { formatTime } from "@/lib/format";
-import { Button } from "@/components/ui/button";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
-import { Separator } from "@/components/ui/separator";
-import { Slider } from "@/components/ui/slider";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface VideoPreviewProps {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -50,14 +44,31 @@ export function VideoPreview({
   onVolumeChange,
   onToggleMute,
 }: VideoPreviewProps) {
+  const scrubRef = useRef<HTMLInputElement | null>(null);
+  const volRef = useRef<HTMLInputElement | null>(null);
+
+  // Sync Basecoat's `--slider-value` CSS variable for native range track fill
+  useEffect(() => {
+    if (scrubRef.current) {
+      const pct = duration > 0 ? (Math.min(duration, currentTime) / duration) * 100 : 0;
+      scrubRef.current.style.setProperty("--slider-value", `${pct}%`);
+    }
+  }, [currentTime, duration]);
+
+  useEffect(() => {
+    if (volRef.current) {
+      volRef.current.style.setProperty("--slider-value", `${(muted ? 0 : volume) * 100}%`);
+    }
+  }, [volume, muted]);
+
   return (
-    <aside className="flex h-full flex-col border-l bg-muted/20 select-none">
+    <aside className="flex h-full flex-col border-l border-border bg-muted/20 select-none">
       <audio ref={audioRef} preload="auto" />
 
       {/* Video Stage + Transport */}
       <div className="space-y-3 p-4">
         <div
-          className="relative aspect-video w-full cursor-pointer overflow-hidden rounded-lg border bg-black"
+          className="relative aspect-video w-full cursor-pointer overflow-hidden rounded-lg border border-border bg-black"
           onClick={onTogglePlay}
         >
           <video
@@ -76,9 +87,9 @@ export function VideoPreview({
           )}
         </div>
 
-        {/* Timeline Scrubber (Radix Slider + hairline cut ticks) */}
-        <div className="space-y-1.5">
-          <div className="relative flex items-center py-1">
+        {/* Basecoat Range Scrubber + Cut Ticks */}
+        <div className="space-y-1">
+          <div className="relative flex items-center">
             {duration > 0 && (
               <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full">
                 {cuts.slice(0, 200).map((c) => (
@@ -90,16 +101,16 @@ export function VideoPreview({
                 ))}
               </div>
             )}
-            <Slider
-              value={[Math.min(duration || 1, currentTime)]}
+            <input
+              ref={scrubRef}
+              type="range"
               min={0}
               max={duration || 1}
               step={0.05}
-              onValueChange={([v]) => {
-                if (typeof v === "number") onSeek(v);
-              }}
+              value={Math.min(duration || 1, currentTime)}
+              onChange={(e) => onSeek(Number(e.target.value))}
               aria-label="Timeline position"
-              className="cursor-pointer"
+              className="input w-full cursor-pointer"
             />
           </div>
 
@@ -112,68 +123,82 @@ export function VideoPreview({
         {/* Transport Bar */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button type="button" variant="ghost" size="icon-sm" onClick={() => onStepBy(-5)}>
-                  <RotateCcw className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Back 5s (J)</TooltipContent>
-            </Tooltip>
+            <button
+              type="button"
+              className="btn"
+              data-variant="ghost"
+              data-size="icon-sm"
+              data-tooltip="Back 5s (J)"
+              onClick={() => onStepBy(-5)}
+              aria-label="Back 5 seconds"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
 
-            <Button type="button" variant="default" size="sm" onClick={onTogglePlay} className="w-20">
+            <button
+              type="button"
+              className="btn w-20"
+              data-variant="primary"
+              data-size="sm"
+              onClick={onTogglePlay}
+            >
               {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
               <span>{playing ? "Pause" : "Play"}</span>
-            </Button>
+            </button>
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button type="button" variant="ghost" size="icon-sm" onClick={() => onStepBy(5)}>
-                  <RotateCw className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Forward 5s (L)</TooltipContent>
-            </Tooltip>
+            <button
+              type="button"
+              className="btn"
+              data-variant="ghost"
+              data-size="icon-sm"
+              data-tooltip="Forward 5s (L)"
+              onClick={() => onStepBy(5)}
+              aria-label="Forward 5 seconds"
+            >
+              <RotateCw className="size-3.5" />
+            </button>
           </div>
 
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={String(playbackRate)}
-            onValueChange={(v) => {
-              if (v) onPlaybackRateChange(Number(v));
-            }}
-          >
+          {/* Basecoat Button Group for Playback Speed */}
+          <div className="button-group" role="group" aria-label="Playback speed">
             {RATES.map((r) => (
-              <ToggleGroupItem key={r} value={String(r)} className="h-7 px-2 font-mono text-[11px]">
+              <button
+                key={r}
+                type="button"
+                className="btn px-2 font-mono text-[11px]"
+                data-variant={playbackRate === r ? "secondary" : "outline"}
+                data-size="xs"
+                aria-pressed={playbackRate === r}
+                onClick={() => onPlaybackRateChange(r)}
+              >
                 {r}x
-              </ToggleGroupItem>
+              </button>
             ))}
-          </ToggleGroup>
+          </div>
         </div>
 
         {/* Volume */}
         <div className="flex items-center gap-2">
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="icon-xs"
+            className="btn"
+            data-variant="ghost"
+            data-size="icon-xs"
             onClick={onToggleMute}
             aria-label={muted ? "Unmute" : "Mute"}
           >
-            {muted || volume === 0 ? <VolumeX /> : <Volume2 />}
-          </Button>
-          <Slider
-            value={[muted ? 0 : volume]}
+            {muted || volume === 0 ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
+          </button>
+          <input
+            ref={volRef}
+            type="range"
             min={0}
             max={1}
             step={0.05}
-            onValueChange={([v]) => {
-              if (typeof v === "number") onVolumeChange(v);
-            }}
+            value={muted ? 0 : volume}
+            onChange={(e) => onVolumeChange(Number(e.target.value))}
             aria-label="Volume"
-            className="w-28 cursor-pointer"
+            className="input w-28 cursor-pointer"
           />
           <span className="ml-auto font-mono text-[11px] tabular-nums text-muted-foreground">
             {Math.round((muted ? 0 : volume) * 100)}%
@@ -181,13 +206,13 @@ export function VideoPreview({
         </div>
       </div>
 
-      <Separator />
+      <hr className="border-border" />
 
-      {/* Inspector: Tracks + Shortcuts (flat, zero nested cards) */}
+      {/* Flat Inspector: Tracks + Shortcuts */}
       <div className="flex-1 space-y-6 overflow-y-auto p-4">
         <section className="space-y-2">
           <h3 className="text-xs font-medium text-muted-foreground">Synced Tracks</h3>
-          <div className="divide-y rounded-md border bg-background">
+          <div className="divide-y divide-border rounded-md border border-border bg-background">
             {timeline.tracks.map((tr) => (
               <div key={tr.id} className="flex items-center justify-between px-3 py-2 text-xs">
                 <div className="flex items-center gap-2">
@@ -207,30 +232,30 @@ export function VideoPreview({
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Cut selection</span>
-              <Kbd>⌫</Kbd>
+              <kbd className="kbd">⌫</kbd>
             </div>
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Play / Pause</span>
-              <Kbd>Space</Kbd>
+              <kbd className="kbd">Space</kbd>
             </div>
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Step ±5s</span>
-              <KbdGroup>
-                <Kbd>J</Kbd>
-                <Kbd>K</Kbd>
-                <Kbd>L</Kbd>
-              </KbdGroup>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="kbd">J</kbd>
+                <kbd className="kbd">K</kbd>
+                <kbd className="kbd">L</kbd>
+              </span>
             </div>
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Undo / Redo</span>
-              <KbdGroup>
-                <Kbd>⌘Z</Kbd>
-                <Kbd>⇧⌘Z</Kbd>
-              </KbdGroup>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="kbd">⌘Z</kbd>
+                <kbd className="kbd">⇧⌘Z</kbd>
+              </span>
             </div>
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Find in script</span>
-              <Kbd>⌘F</Kbd>
+              <kbd className="kbd">⌘F</kbd>
             </div>
             <div className="flex items-center justify-between text-muted-foreground">
               <span>Reorder section</span>

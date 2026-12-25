@@ -12,70 +12,49 @@ import {
   Sun,
   Undo2,
 } from "lucide-react";
-import { toast, Toaster } from "sonner";
 import type { CutSpan, ScriptWord, WorkspacePayload } from "../shared/types";
 import { ThumbnailsGallery } from "@/components/ThumbnailsGallery";
 import { TranscriptEditor } from "@/components/TranscriptEditor";
 import { VideoPreview } from "@/components/VideoPreview";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTimelinePlayer } from "@/hooks/useTimelinePlayer";
 import { api } from "@/lib/api";
+import { BasecoatSelect, showToast } from "@/lib/basecoat";
 import { formatTime } from "@/lib/format";
 
 function WorkspaceSkeleton() {
   return (
     <div className="flex h-full flex-col bg-background">
-      <header className="flex h-12 items-center justify-between border-b px-4">
+      <header className="flex h-12 items-center justify-between border-b border-border px-4">
         <div className="flex items-center gap-3">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-7 w-44" />
+          <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-7 w-44 animate-pulse rounded bg-muted" />
         </div>
-        <Skeleton className="h-8 w-48" />
+        <div className="h-8 w-48 animate-pulse rounded bg-muted" />
         <div className="flex items-center gap-2">
-          <Skeleton className="size-8" />
-          <Skeleton className="size-8" />
-          <Skeleton className="h-8 w-20" />
+          <div className="size-8 animate-pulse rounded bg-muted" />
+          <div className="size-8 animate-pulse rounded bg-muted" />
+          <div className="h-8 w-20 animate-pulse rounded bg-muted" />
         </div>
       </header>
-      <div className="flex flex-1 min-h-0">
+      <div className="flex min-h-0 flex-1">
         <div className="flex-1 p-8">
           <div className="mx-auto max-w-[68ch] space-y-6">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex gap-4">
-                <Skeleton className="h-4 w-12 shrink-0" />
+                <div className="h-4 w-12 shrink-0 animate-pulse rounded bg-muted" />
                 <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-11/12" />
-                  <Skeleton className="h-4 w-4/5" />
+                  <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-11/12 animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-4/5 animate-pulse rounded bg-muted" />
                 </div>
               </div>
             ))}
           </div>
         </div>
-        <div className="w-[400px] border-l p-4 space-y-4">
-          <Skeleton className="aspect-video w-full rounded-lg" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-8 w-full" />
+        <div className="w-[400px] space-y-4 border-l border-border p-4">
+          <div className="aspect-video w-full animate-pulse rounded-lg bg-muted" />
+          <div className="h-4 w-full animate-pulse rounded bg-muted" />
+          <div className="h-8 w-full animate-pulse rounded bg-muted" />
         </div>
       </div>
     </div>
@@ -101,6 +80,13 @@ export function App() {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
 
+  // Initialize Basecoat interactive components whenever workspace mounts
+  useEffect(() => {
+    if (workspace) {
+      window.basecoat?.initAll();
+    }
+  }, [workspace?.project.id, activeTab]);
+
   const refresh = useCallback(
     async (projectId = selectedProjectId, threshold = pauseThreshold, silent = false) => {
       if (!silent) setLoading((prev) => prev || !workspace);
@@ -124,7 +110,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProjectId, pauseThreshold]);
 
-  // Live poll Scarlet Desktop head every 2s so edits in Scarlet show up automatically
+  // Live poll Scarlet Desktop head every 2s
   useEffect(() => {
     if (!workspace?.project.id) return;
     const projectId = workspace.project.id;
@@ -159,9 +145,9 @@ export function App() {
         const msg = await fn();
         if (clearRedo) setRedoStack([]);
         await refresh(workspace.project.id, pauseThreshold, true);
-        toast.success(msg || "Synced to Scarlet");
+        showToast("success", msg || "Synced to Scarlet");
       } catch (err) {
-        toast.error((err as Error).message || `${label} failed`);
+        showToast("error", "Edit failed", (err as Error).message || `${label} failed`);
       } finally {
         setBusy(false);
         setBusyLabel(null);
@@ -415,6 +401,11 @@ export function App() {
     [workspace?.media]
   );
 
+  const projectOptions = useMemo(
+    () => (workspace?.projects ?? []).map((p) => ({ value: p.id, label: p.name })),
+    [workspace?.projects]
+  );
+
   if (loading && !workspace) {
     return <WorkspaceSkeleton />;
   }
@@ -422,20 +413,24 @@ export function App() {
   if (error && !workspace) {
     return (
       <div className="flex h-full items-center justify-center bg-background p-6">
-        <div className="w-full max-w-sm space-y-4 rounded-lg border bg-card p-6 text-center">
-          <AlertCircle className="mx-auto size-6 text-destructive" />
-          <div className="space-y-1">
-            <h1 className="text-sm font-semibold text-foreground">Cannot connect to Scarlet Desktop</h1>
-            <p className="text-xs leading-relaxed text-muted-foreground">{error}</p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void refresh(selectedProjectId, pauseThreshold, false)}
-          >
-            <RefreshCw className="size-3.5" />
-            Retry
-          </Button>
+        <div className="card w-full max-w-sm text-center">
+          <section className="space-y-4">
+            <AlertCircle className="mx-auto size-6 text-destructive" />
+            <div className="space-y-1">
+              <h1 className="text-sm font-semibold text-foreground">Cannot connect to Scarlet Desktop</h1>
+              <p className="text-xs leading-relaxed text-muted-foreground">{error}</p>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              data-variant="primary"
+              data-size="sm"
+              onClick={() => void refresh(selectedProjectId, pauseThreshold, false)}
+            >
+              <RefreshCw className="size-3.5" />
+              <span>Retry</span>
+            </button>
+          </section>
         </div>
       </div>
     );
@@ -444,115 +439,131 @@ export function App() {
   if (!workspace) return null;
 
   return (
-    <TooltipProvider delayDuration={300}>
-      <div className="flex h-full flex-col bg-background text-foreground">
-        {/* Sticky Site Header (shadcn sidebar-16 pattern) */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b bg-background px-4">
-          {/* Left: Wordmark + Project Select + Version */}
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="shrink-0 text-sm font-semibold tracking-tight">Scarlet Script</span>
-            <Separator orientation="vertical" className="h-4" />
+    <div className="flex h-full flex-col bg-background text-foreground">
+      {/* Sticky Site Header */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-4">
+        {/* Left: Wordmark + Basecoat Select + Version Badge */}
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="shrink-0 text-sm font-semibold tracking-tight">Scarlet Script</span>
+          <span className="h-4 w-px bg-border" />
 
-            <Select
-              value={workspace.project.id}
-              onValueChange={(id) => {
-                setRedoStack([]);
-                setSelectedProjectId(id);
-              }}
+          <BasecoatSelect
+            value={workspace.project.id}
+            options={projectOptions}
+            onChange={(id) => {
+              setRedoStack([]);
+              setSelectedProjectId(id);
+            }}
+            ariaLabel="Select Scarlet project"
+            triggerClassName="w-[210px] text-xs font-medium"
+          />
+
+          <span
+            className="badge hidden font-mono text-[11px] font-normal text-muted-foreground lg:inline-flex"
+            data-variant="outline"
+          >
+            {workspace.timeline.version.slice(0, 7)}
+          </span>
+        </div>
+
+        {/* Center: Basecoat Tabs */}
+        <div className="tabs">
+          <nav role="tablist" aria-label="Workspace view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "script"}
+              onClick={() => setActiveTab("script")}
+              className="gap-1.5 text-xs"
             >
-              <SelectTrigger size="sm" className="h-8 w-[210px] text-xs font-medium">
-                <SelectValue placeholder="Select project" />
-              </SelectTrigger>
-              <SelectContent>
-                {workspace.projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Badge variant="outline" className="hidden font-mono text-[11px] font-normal text-muted-foreground lg:inline-flex">
-              {workspace.timeline.version.slice(0, 7)}
-            </Badge>
-          </div>
-
-          {/* Center: Mode Tabs */}
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "script" | "thumbnails")}>
-            <TabsList className="h-8">
-              <TabsTrigger value="script" className="h-6.5 gap-1.5 px-3 text-xs">
-                <FileText className="size-3.5" />
-                Script
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {workspace.stats.wordCount.toLocaleString()}
-                </span>
-              </TabsTrigger>
-              <TabsTrigger value="thumbnails" className="h-6.5 gap-1.5 px-3 text-xs">
-                <ImageIcon className="size-3.5" />
-                Thumbnails
-                <span className="font-mono text-[11px] text-muted-foreground">{imageCount}</span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          {/* Right: Sync Status + Undo/Redo + History Dropdown + Theme */}
-          <div className="flex items-center gap-1">
-            {busy && (
-              <span className="mr-1.5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" />
-                {busyLabel || "Syncing…"}
+              <FileText className="size-3.5" />
+              <span>Script</span>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {workspace.stats.wordCount.toLocaleString()}
               </span>
-            )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "thumbnails"}
+              onClick={() => setActiveTab("thumbnails")}
+              className="gap-1.5 text-xs"
+            >
+              <ImageIcon className="size-3.5" />
+              <span>Thumbnails</span>
+              <span className="font-mono text-[11px] text-muted-foreground">{imageCount}</span>
+            </button>
+          </nav>
+        </div>
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={!parentVersion || busy}
-                  onClick={() => void handleUndo()}
-                  aria-label="Undo"
-                >
-                  <Undo2 className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Undo in Scarlet (⌘Z)</TooltipContent>
-            </Tooltip>
+        {/* Right: Sync Status + Undo/Redo + Basecoat History Dropdown + Theme */}
+        <div className="flex items-center gap-1">
+          {busy && (
+            <span className="mr-1.5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              {busyLabel || "Syncing…"}
+            </span>
+          )}
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={!redoStack.length || busy}
-                  onClick={() => void handleRedo()}
-                  aria-label="Redo"
-                >
-                  <Redo2 className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Redo in Scarlet (⇧⌘Z)</TooltipContent>
-            </Tooltip>
+          <button
+            type="button"
+            className="btn"
+            data-variant="ghost"
+            data-size="icon-sm"
+            data-tooltip="Undo in Scarlet (⌘Z)"
+            data-side="bottom"
+            disabled={!parentVersion || busy}
+            onClick={() => void handleUndo()}
+            aria-label="Undo"
+          >
+            <Undo2 className="size-4" />
+          </button>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="sm" className="h-8 text-xs">
-                  <History className="size-3.5" />
-                  <span className="hidden sm:inline">History</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="max-h-96 w-80 overflow-y-auto">
-                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-                  Scarlet Timeline Versions
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
+          <button
+            type="button"
+            className="btn"
+            data-variant="ghost"
+            data-size="icon-sm"
+            data-tooltip="Redo in Scarlet (⇧⌘Z)"
+            data-side="bottom"
+            disabled={!redoStack.length || busy}
+            onClick={() => void handleRedo()}
+            aria-label="Redo"
+          >
+            <Redo2 className="size-4" />
+          </button>
+
+          <div id="history-dropdown" className="dropdown-menu">
+            <button
+              type="button"
+              id="history-dropdown-trigger"
+              className="btn text-xs"
+              data-variant="ghost"
+              data-size="sm"
+              aria-haspopup="menu"
+              aria-controls="history-dropdown-menu"
+              aria-expanded="false"
+            >
+              <History className="size-3.5" />
+              <span className="hidden sm:inline">History</span>
+            </button>
+            <div
+              id="history-dropdown-popover"
+              data-popover=""
+              data-align="end"
+              aria-hidden="true"
+              className="max-h-96 w-80 overflow-y-auto"
+            >
+              <div role="menu" id="history-dropdown-menu" aria-labelledby="history-dropdown-trigger">
+                <div role="heading">Scarlet Timeline Versions</div>
+                <hr role="separator" />
                 {workspace.versions.slice(0, 30).map((v) => (
-                  <DropdownMenuItem
+                  <button
                     key={v.version}
+                    type="button"
+                    role="menuitem"
                     disabled={busy || v.isHead}
-                    onSelect={() => {
+                    onClick={() => {
                       void runMutation("Restoring version…", async () => {
                         await api.restoreVersion({
                           projectId: workspace.project.id,
@@ -561,7 +572,7 @@ export function App() {
                         return `Restored version ${v.version.slice(0, 7)}`;
                       });
                     }}
-                    className="flex items-start justify-between gap-2 py-2"
+                    className="flex w-full items-start justify-between gap-2 py-2 text-left"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium">
@@ -573,101 +584,98 @@ export function App() {
                       </p>
                     </div>
                     {v.isHead && <Check className="mt-0.5 size-3.5 shrink-0 text-foreground" />}
-                  </DropdownMenuItem>
+                  </button>
                 ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={busy}
-                  onClick={() => void refresh(workspace.project.id, pauseThreshold, true)}
-                  aria-label="Sync with Scarlet"
-                >
-                  <RefreshCw className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Sync with Scarlet</TooltipContent>
-            </Tooltip>
-
-            <Separator orientation="vertical" className="mx-1 h-4" />
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => setDark((d) => !d)}
-                  aria-label="Toggle theme"
-                >
-                  {dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{dark ? "Switch to light mode" : "Switch to dark mode"}</TooltipContent>
-            </Tooltip>
-          </div>
-        </header>
-
-        {/* Main Workspace (shadcn sidebar-14 right-inspector layout) */}
-        <main className="flex min-h-0 flex-1">
-          {activeTab === "script" ? (
-            <>
-              <div className="h-full min-w-0 flex-1">
-                <TranscriptEditor
-                  paragraphs={workspace.paragraphs}
-                  words={workspace.words}
-                  cuts={workspace.cuts}
-                  currentTime={player.currentTime}
-                  playing={player.playing}
-                  busy={busy}
-                  pauseThreshold={pauseThreshold}
-                  onPauseThresholdChange={setPauseThreshold}
-                  onSeek={player.seek}
-                  onCutWords={handleCutWords}
-                  onCutAllFillers={handleCutAllFillers}
-                  onTrimPause={handleTrimPause}
-                  onTrimAllPauses={handleTrimAllPauses}
-                  onRestoreCut={handleRestoreCut}
-                  onReorderParagraph={handleReorderParagraph}
-                  searchInputRef={searchInputRef}
-                />
               </div>
-              <div className="h-full w-[380px] shrink-0 xl:w-[420px]">
-                <VideoPreview
-                  videoRef={player.videoRef}
-                  audioRef={player.audioRef}
-                  currentTime={player.currentTime}
-                  duration={workspace.duration}
-                  playing={player.playing}
-                  playbackRate={player.playbackRate}
-                  volume={player.volume}
-                  muted={player.muted}
-                  activeOverlay={player.activeOverlay}
-                  cuts={workspace.cuts}
-                  timeline={workspace.timeline}
-                  onSeek={(t) => player.seek(t)}
-                  onTogglePlay={player.togglePlay}
-                  onStepBy={player.stepBy}
-                  onPlaybackRateChange={player.setPlaybackRate}
-                  onVolumeChange={player.setVolume}
-                  onToggleMute={() => player.setMuted((m) => !m)}
-                />
-              </div>
-            </>
-          ) : (
-            <div className="h-full min-w-0 flex-1">
-              <ThumbnailsGallery media={workspace.media} projectName={workspace.project.name} />
             </div>
-          )}
-        </main>
+          </div>
 
-        <Toaster theme={dark ? "dark" : "light"} position="bottom-right" />
-      </div>
-    </TooltipProvider>
+          <button
+            type="button"
+            className="btn"
+            data-variant="ghost"
+            data-size="icon-sm"
+            data-tooltip="Sync with Scarlet"
+            data-side="bottom"
+            disabled={busy}
+            onClick={() => void refresh(workspace.project.id, pauseThreshold, true)}
+            aria-label="Sync with Scarlet"
+          >
+            <RefreshCw className="size-3.5" />
+          </button>
+
+          <span className="mx-1 h-4 w-px bg-border" />
+
+          <button
+            type="button"
+            className="btn"
+            data-variant="ghost"
+            data-size="icon-sm"
+            data-tooltip={dark ? "Light mode" : "Dark mode"}
+            data-side="bottom"
+            onClick={() => setDark((d) => !d)}
+            aria-label="Toggle theme"
+          >
+            {dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Workspace */}
+      <main className="flex min-h-0 flex-1">
+        {activeTab === "script" ? (
+          <>
+            <div className="h-full min-w-0 flex-1">
+              <TranscriptEditor
+                paragraphs={workspace.paragraphs}
+                words={workspace.words}
+                cuts={workspace.cuts}
+                currentTime={player.currentTime}
+                playing={player.playing}
+                busy={busy}
+                pauseThreshold={pauseThreshold}
+                onPauseThresholdChange={setPauseThreshold}
+                onSeek={player.seek}
+                onCutWords={handleCutWords}
+                onCutAllFillers={handleCutAllFillers}
+                onTrimPause={handleTrimPause}
+                onTrimAllPauses={handleTrimAllPauses}
+                onRestoreCut={handleRestoreCut}
+                onReorderParagraph={handleReorderParagraph}
+                searchInputRef={searchInputRef}
+              />
+            </div>
+            <div className="h-full w-[380px] shrink-0 xl:w-[420px]">
+              <VideoPreview
+                videoRef={player.videoRef}
+                audioRef={player.audioRef}
+                currentTime={player.currentTime}
+                duration={workspace.duration}
+                playing={player.playing}
+                playbackRate={player.playbackRate}
+                volume={player.volume}
+                muted={player.muted}
+                activeOverlay={player.activeOverlay}
+                cuts={workspace.cuts}
+                timeline={workspace.timeline}
+                onSeek={(t) => player.seek(t)}
+                onTogglePlay={player.togglePlay}
+                onStepBy={player.stepBy}
+                onPlaybackRateChange={player.setPlaybackRate}
+                onVolumeChange={player.setVolume}
+                onToggleMute={() => player.setMuted((m) => !m)}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="h-full min-w-0 flex-1">
+            <ThumbnailsGallery media={workspace.media} projectName={workspace.project.name} />
+          </div>
+        )}
+      </main>
+
+      {/* Basecoat Native Toaster */}
+      <ol id="toaster" className="toaster" role="list" aria-label="Notifications" data-align="end" />
+    </div>
   );
 }

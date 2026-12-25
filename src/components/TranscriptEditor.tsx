@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Eye,
@@ -15,30 +16,8 @@ import {
   X,
 } from "lucide-react";
 import type { CutSpan, ScriptParagraph, ScriptWord } from "../../shared/types";
+import { BasecoatSelect } from "@/lib/basecoat";
 import { formatDurationCompact, formatTime } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Kbd } from "@/components/ui/kbd";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface TranscriptEditorProps {
   paragraphs: ScriptParagraph[];
@@ -61,6 +40,14 @@ interface TranscriptEditorProps {
   onReorderParagraph: (fromIndex: number, toIndex: number) => Promise<void>;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
 }
+
+const PAUSE_OPTIONS = [
+  { value: "0.5", label: "Pauses ≥ 0.5s" },
+  { value: "0.75", label: "Pauses ≥ 0.75s" },
+  { value: "1", label: "Pauses ≥ 1.0s" },
+  { value: "1.5", label: "Pauses ≥ 1.5s" },
+  { value: "2", label: "Pauses ≥ 2.0s" },
+];
 
 export function TranscriptEditor({
   paragraphs,
@@ -259,12 +246,13 @@ export function TranscriptEditor({
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       {/* Sub-toolbar */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
         {/* Search Input */}
         <div className="relative flex w-full max-w-xs items-center">
           <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-          <Input
+          <input
             ref={searchInputRef}
+            type="text"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -280,7 +268,7 @@ export function TranscriptEditor({
               }
             }}
             placeholder="Find in script…"
-            className="h-8 pl-8 pr-20 text-xs"
+            className="input h-8 w-full pl-8 pr-20 text-xs"
           />
           {search ? (
             <div className="absolute right-1 flex items-center gap-0.5">
@@ -289,128 +277,153 @@ export function TranscriptEditor({
               </span>
               {matches.length > 1 && (
                 <>
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-xs"
+                    className="btn"
+                    data-variant="ghost"
+                    data-size="icon-xs"
                     onClick={() => jumpToMatch(matchIdx - 1)}
                     aria-label="Previous match"
                   >
-                    <ChevronUp />
-                  </Button>
-                  <Button
+                    <ChevronUp className="size-3" />
+                  </button>
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-xs"
+                    className="btn"
+                    data-variant="ghost"
+                    data-size="icon-xs"
                     onClick={() => jumpToMatch(matchIdx + 1)}
                     aria-label="Next match"
                   >
-                    <ChevronDown />
-                  </Button>
+                    <ChevronDown className="size-3" />
+                  </button>
                 </>
               )}
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="icon-xs"
+                className="btn"
+                data-variant="ghost"
+                data-size="icon-xs"
                 onClick={() => setSearch("")}
                 aria-label="Clear search"
               >
-                <X />
-              </Button>
+                <X className="size-3" />
+              </button>
             </div>
           ) : (
-            <Kbd className="pointer-events-none absolute right-2 text-[10px]">⌘F</Kbd>
+            <kbd className="kbd pointer-events-none absolute right-2 text-[10px]">⌘F</kbd>
           )}
         </div>
 
-        {/* Right Controls: Cuts toggle + Pause threshold Select + Cleanup Dropdown */}
+        {/* Right Controls: Cuts toggle + Basecoat Select + Basecoat DropdownMenu */}
         <div className="flex items-center gap-2">
-          <Button
+          <button
             type="button"
-            variant={showCuts ? "secondary" : "outline"}
-            size="sm"
+            className="btn text-xs"
+            data-variant={showCuts ? "secondary" : "outline"}
+            data-size="sm"
             onClick={() => setShowCuts((v) => !v)}
-            className="h-8 text-xs"
           >
             {showCuts ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
             <span>Cuts</span>
-            <Badge variant="outline" className="ml-0.5 h-4 px-1 font-mono text-[10px] font-normal">
+            <span className="badge font-mono text-[10px]" data-variant="outline">
               {cuts.length}
-            </Badge>
-          </Button>
+            </span>
+          </button>
 
-          <Select
+          <BasecoatSelect
             value={String(pauseThreshold)}
-            onValueChange={(v) => onPauseThresholdChange(Number(v))}
-          >
-            <SelectTrigger size="sm" className="h-8 w-[124px] text-xs">
-              <Timer className="size-3.5 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectItem value="0.5">Pauses ≥ 0.5s</SelectItem>
-              <SelectItem value="0.75">Pauses ≥ 0.75s</SelectItem>
-              <SelectItem value="1">Pauses ≥ 1.0s</SelectItem>
-              <SelectItem value="1.5">Pauses ≥ 1.5s</SelectItem>
-              <SelectItem value="2">Pauses ≥ 2.0s</SelectItem>
-            </SelectContent>
-          </Select>
+            options={PAUSE_OPTIONS}
+            onChange={(v) => onPauseThresholdChange(Number(v))}
+            ariaLabel="Pause threshold"
+            align="end"
+            triggerClassName="w-[132px] text-xs"
+          />
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" disabled={busy}>
-                <SlidersHorizontal className="size-3.5" />
-                <span>Cleanup</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-                Batch actions in Scarlet
-              </DropdownMenuLabel>
-              <DropdownMenuGroup>
-                <DropdownMenuItem
-                  disabled={busy || fillerWords.length === 0}
-                  onSelect={() => void onCutAllFillers(fillerWords)}
+          <div id="cleanup-dropdown" className="dropdown-menu">
+            <button
+              type="button"
+              id="cleanup-dropdown-trigger"
+              className="btn text-xs"
+              data-variant="outline"
+              data-size="sm"
+              aria-haspopup="menu"
+              aria-controls="cleanup-dropdown-menu"
+              aria-expanded="false"
+              disabled={busy}
+            >
+              <SlidersHorizontal className="size-3.5" />
+              <span>Cleanup</span>
+            </button>
+            <div
+              id="cleanup-dropdown-popover"
+              data-popover=""
+              data-align="end"
+              aria-hidden="true"
+              className="min-w-60"
+            >
+              <div role="menu" id="cleanup-dropdown-menu" aria-labelledby="cleanup-dropdown-trigger">
+                <div role="group" aria-labelledby="cleanup-group-label">
+                  <div role="heading" id="cleanup-group-label">
+                    Batch actions in Scarlet
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy || fillerWords.length === 0}
+                    onClick={() => void onCutAllFillers(fillerWords)}
+                    className="w-full"
+                  >
+                    <Sparkles className="size-3.5" />
+                    <span className="flex-1 text-left">Cut all filler words</span>
+                    <span className="font-mono text-xs text-muted-foreground">{fillerWords.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy || longPauses.length === 0}
+                    onClick={() => void onTrimAllPauses(longPauses, 0.35)}
+                    className="w-full"
+                  >
+                    <Timer className="size-3.5" />
+                    <span className="flex-1 text-left">Trim pauses to 0.35s</span>
+                    <span className="font-mono text-xs text-muted-foreground">{longPauses.length}</span>
+                  </button>
+                </div>
+                <hr role="separator" />
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={highlightFillers}
+                  onClick={() => setHighlightFillers((v) => !v)}
+                  className="w-full"
                 >
-                  <Sparkles className="size-3.5" />
-                  <span className="flex-1">Cut all filler words</span>
-                  <span className="font-mono text-xs text-muted-foreground">{fillerWords.length}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={busy || longPauses.length === 0}
-                  onSelect={() => void onTrimAllPauses(longPauses, 0.35)}
+                  <Check className={`size-3.5 ${highlightFillers ? "opacity-100" : "opacity-0"}`} />
+                  <span>Underline filler words</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={showCuts}
+                  onClick={() => setShowCuts((v) => !v)}
+                  className="w-full"
                 >
-                  <Timer className="size-3.5" />
-                  <span className="flex-1">Trim pauses to 0.35s</span>
-                  <span className="font-mono text-xs text-muted-foreground">{longPauses.length}</span>
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem
-                checked={highlightFillers}
-                onCheckedChange={(v) => setHighlightFillers(Boolean(v))}
-              >
-                Underline filler words
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem
-                checked={showCuts}
-                onCheckedChange={(v) => setShowCuts(Boolean(v))}
-              >
-                Show struck-through cuts
-              </DropdownMenuCheckboxItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <Check className={`size-3.5 ${showCuts ? "opacity-100" : "opacity-0"}`} />
+                  <span>Show struck-through cuts</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Contextual Selection Action Bar */}
       {selectedWords.length > 0 && (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/50 px-4 py-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Badge variant="secondary" className="shrink-0 font-mono text-[11px] font-normal">
+            <span className="badge shrink-0 font-mono text-[11px]" data-variant="secondary">
               {selectedWords.length} {selectedWords.length === 1 ? "word" : "words"}
-            </Badge>
+            </span>
             <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
               {formatTime(selectedWords[0]!.start)} – {formatTime(selectedWords[selectedWords.length - 1]!.end)} (
               {formatDurationCompact(
@@ -418,41 +431,44 @@ export function TranscriptEditor({
               )}
               )
             </span>
-            <Separator orientation="vertical" className="h-3.5" />
+            <span className="h-3.5 w-px bg-border" />
             <span className="truncate text-xs text-muted-foreground">
               “{selectedWords.map((w) => w.text).join(" ")}”
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="xs"
+              className="btn"
+              data-variant="outline"
+              data-size="xs"
               onClick={() => onSeek(selectedWords[0]!.start, true)}
             >
-              <Play />
-              Play
-            </Button>
-            <Button
+              <Play className="size-3" />
+              <span>Play</span>
+            </button>
+            <button
               type="button"
-              variant="destructive"
-              size="xs"
+              className="btn"
+              data-variant="destructive"
+              data-size="xs"
               disabled={busy}
               onClick={() => void handleCutSelected()}
             >
-              <Scissors />
-              Cut
-              <Kbd className="ml-0.5 bg-white/15 text-white">⌫</Kbd>
-            </Button>
-            <Button
+              <Scissors className="size-3" />
+              <span>Cut</span>
+              <kbd className="kbd ml-0.5 bg-white/15 text-white">⌫</kbd>
+            </button>
+            <button
               type="button"
-              variant="ghost"
-              size="icon-xs"
+              className="btn"
+              data-variant="ghost"
+              data-size="icon-xs"
               onClick={() => setSelection(null)}
               aria-label="Clear selection"
             >
-              <X />
-            </Button>
+              <X className="size-3" />
+            </button>
           </div>
         </div>
       )}
@@ -521,27 +537,24 @@ export function TranscriptEditor({
                           : "hover:bg-muted/35"
                     }`}
                   >
-                    {/* Quiet Left Margin: Drag Handle + Timestamp + Speaker */}
+                    {/* Quiet Left Margin */}
                     <div className="flex w-16 shrink-0 flex-col items-end gap-0.5 pt-1">
                       <div className="flex items-center gap-0.5">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span
-                              data-drag-handle="true"
-                              draggable
-                              onDragStart={(e) => {
-                                e.stopPropagation();
-                                setDragFrom(para.index);
-                                e.dataTransfer.effectAllowed = "move";
-                                e.dataTransfer.setData("text/plain", String(para.index));
-                              }}
-                              className="cursor-grab rounded p-0.5 text-muted-foreground/40 opacity-0 transition-opacity hover:text-foreground active:cursor-grabbing group-hover/para:opacity-100"
-                            >
-                              <GripVertical className="size-3.5" />
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent side="left">Drag to reorder section</TooltipContent>
-                        </Tooltip>
+                        <span
+                          data-drag-handle="true"
+                          data-tooltip="Drag to reorder section"
+                          data-side="left"
+                          draggable
+                          onDragStart={(e) => {
+                            e.stopPropagation();
+                            setDragFrom(para.index);
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", String(para.index));
+                          }}
+                          className="cursor-grab rounded p-0.5 text-muted-foreground/40 opacity-0 transition-opacity hover:text-foreground active:cursor-grabbing group-hover/para:opacity-100"
+                        >
+                          <GripVertical className="size-3.5" />
+                        </span>
                         <button
                           type="button"
                           onClick={() => onSeek(para.start, true)}
@@ -601,19 +614,16 @@ export function TranscriptEditor({
 
                         if (tok.kind === "pause") {
                           return (
-                            <Tooltip key={tok.id}>
-                              <TooltipTrigger asChild>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void onTrimPause(tok.afterWord, tok.start, tok.end, 0.35)}
-                                  className="mx-1 inline-flex items-center rounded border bg-muted px-1.5 py-0 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
-                                >
-                                  {tok.duration.toFixed(1)}s
-                                </button>
-                              </TooltipTrigger>
-                              <TooltipContent>Click to trim pause to 0.35s</TooltipContent>
-                            </Tooltip>
+                            <button
+                              key={tok.id}
+                              type="button"
+                              disabled={busy}
+                              data-tooltip="Trim pause to 0.35s"
+                              onClick={() => void onTrimPause(tok.afterWord, tok.start, tok.end, 0.35)}
+                              className="mx-1 inline-flex items-center rounded border border-border bg-muted px-1.5 py-0 font-mono text-[11px] leading-5 tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                            >
+                              {tok.duration.toFixed(1)}s
+                            </button>
                           );
                         }
 
@@ -622,7 +632,7 @@ export function TranscriptEditor({
                         return (
                           <span
                             key={c.id}
-                            className="group/cut mx-1 inline-flex items-baseline gap-1 rounded bg-muted/60 px-1.5 py-px align-baseline"
+                            className="mx-1 inline-flex items-baseline gap-1 rounded bg-muted/60 px-1.5 py-px align-baseline"
                           >
                             <span className="text-[13.5px] text-muted-foreground/75 line-through decoration-muted-foreground/60">
                               {c.text.length > 84 ? `${c.text.slice(0, 84)}…` : c.text}

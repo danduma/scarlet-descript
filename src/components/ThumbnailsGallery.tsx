@@ -1,17 +1,7 @@
-import { useMemo, useState } from "react";
-import { Contrast, Download, Grid2x2, Image as ImageIcon, Maximize2, Smartphone } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Contrast, Download, Grid2x2, Image as ImageIcon, Maximize2, Smartphone, X } from "lucide-react";
 import type { ScarletMediaItem } from "../../shared/types";
 import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface ThumbnailsGalleryProps {
   media: ScarletMediaItem[];
@@ -23,57 +13,81 @@ export function ThumbnailsGallery({ media, projectName }: ThumbnailsGalleryProps
   const [grayscale, setGrayscale] = useState(false);
   const [showDurationBadge, setShowDurationBadge] = useState(true);
   const [lightbox, setLightbox] = useState<ScarletMediaItem | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   const images = useMemo(
     () => media.filter((m) => m.kind === "image" || m.kind === "graphic"),
     [media]
   );
 
+  useEffect(() => {
+    const dlg = dialogRef.current;
+    if (!dlg) return;
+    if (lightbox && !dlg.open) {
+      dlg.showModal();
+    } else if (!lightbox && dlg.open) {
+      dlg.close();
+    }
+  }, [lightbox]);
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
       {/* Sub-toolbar */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-6">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-6">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-medium text-foreground">Thumbnails & Images</h2>
-          <Badge variant="secondary" className="font-mono text-[11px] font-normal">
+          <span className="badge font-mono text-[11px]" data-variant="secondary">
             {images.length}
-          </Badge>
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "grid" | "phone")}>
-            <TabsList className="h-8">
-              <TabsTrigger value="grid" className="h-6.5 gap-1.5 px-2.5 text-xs">
+          {/* Basecoat Tabs */}
+          <div className="tabs">
+            <nav role="tablist" aria-label="Thumbnail view mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "grid"}
+                onClick={() => setViewMode("grid")}
+                className="gap-1.5 text-xs"
+              >
                 <Grid2x2 className="size-3.5" />
-                Grid
-              </TabsTrigger>
-              <TabsTrigger value="phone" className="h-6.5 gap-1.5 px-2.5 text-xs">
+                <span>Grid</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === "phone"}
+                onClick={() => setViewMode("phone")}
+                className="gap-1.5 text-xs"
+              >
                 <Smartphone className="size-3.5" />
-                Phone (168px)
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+                <span>Phone (168px)</span>
+              </button>
+            </nav>
+          </div>
 
-          <Button
+          <button
             type="button"
-            variant={grayscale ? "secondary" : "outline"}
-            size="sm"
+            className="btn text-xs"
+            data-variant={grayscale ? "secondary" : "outline"}
+            data-size="sm"
             onClick={() => setGrayscale((v) => !v)}
-            className="h-8 text-xs"
           >
             <Contrast className="size-3.5" />
-            B&W
-          </Button>
+            <span>B&W</span>
+          </button>
 
-          <Button
+          <button
             type="button"
-            variant={showDurationBadge ? "secondary" : "outline"}
-            size="sm"
+            className="btn text-xs"
+            data-variant={showDurationBadge ? "secondary" : "outline"}
+            data-size="sm"
             onClick={() => setShowDurationBadge((v) => !v)}
-            className="h-8 text-xs"
           >
             YT Time Badge
-          </Button>
+          </button>
         </div>
       </div>
 
@@ -94,7 +108,7 @@ export function ThumbnailsGallery({ media, projectName }: ThumbnailsGalleryProps
               return (
                 <div
                   key={img.id}
-                  className="group flex flex-col overflow-hidden rounded-lg border bg-card"
+                  className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card"
                 >
                   <div
                     onClick={() => setLightbox(img)}
@@ -127,11 +141,16 @@ export function ThumbnailsGallery({ media, projectName }: ThumbnailsGalleryProps
                         {img.width && img.height ? ` · ${img.width}×${img.height}` : ""}
                       </p>
                     </div>
-                    <Button asChild variant="ghost" size="icon-sm" className="shrink-0">
-                      <a href={src} download={img.name} title="Download original">
-                        <Download className="size-4" />
-                      </a>
-                    </Button>
+                    <a
+                      href={src}
+                      download={img.name}
+                      className="btn shrink-0"
+                      data-variant="ghost"
+                      data-size="icon-sm"
+                      title="Download original"
+                    >
+                      <Download className="size-4" />
+                    </a>
                   </div>
                 </div>
               );
@@ -150,7 +169,7 @@ export function ThumbnailsGallery({ media, projectName }: ThumbnailsGalleryProps
                   key={img.id}
                   type="button"
                   onClick={() => setLightbox(img)}
-                  className="flex w-full gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent/50"
+                  className="flex w-full gap-3 rounded-lg border border-border bg-card p-3 text-left transition-colors hover:bg-accent/50"
                 >
                   <div className="relative h-[94px] w-[168px] shrink-0 overflow-hidden rounded-md bg-black">
                     <img
@@ -178,37 +197,59 @@ export function ThumbnailsGallery({ media, projectName }: ThumbnailsGalleryProps
         )}
       </div>
 
-      {/* Fullscreen Lightbox Dialog */}
-      <Dialog open={Boolean(lightbox)} onOpenChange={(open) => !open && setLightbox(null)}>
-        <DialogContent className="max-w-5xl p-4 sm:max-w-5xl">
-          {lightbox && (
-            <>
-              <DialogHeader className="flex-row items-center justify-between space-y-0 pr-8">
-                <div className="min-w-0">
-                  <DialogTitle className="truncate text-sm">{lightbox.name}</DialogTitle>
-                  <DialogDescription className="font-mono text-xs">
-                    {lightbox.width && lightbox.height ? `${lightbox.width}×${lightbox.height} · ` : ""}
-                    {lightbox.id}
-                  </DialogDescription>
-                </div>
-                <Button asChild variant="outline" size="sm">
-                  <a href={api.mediaFileUrl(lightbox.id)} download={lightbox.name}>
-                    <Download className="size-3.5" />
-                    Download
-                  </a>
-                </Button>
-              </DialogHeader>
-              <div className="overflow-hidden rounded-md border bg-black">
+      {/* Native Basecoat <dialog class="dialog"> Lightbox */}
+      <dialog
+        ref={dialogRef}
+        id="thumbnail-lightbox"
+        className="dialog w-full max-w-5xl"
+        onClose={() => setLightbox(null)}
+        onClick={(e) => {
+          if (e.target === dialogRef.current) setLightbox(null);
+        }}
+      >
+        {lightbox && (
+          <div>
+            <header className="flex flex-row items-center justify-between gap-4 pr-10">
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-semibold">{lightbox.name}</h2>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {lightbox.width && lightbox.height ? `${lightbox.width}×${lightbox.height} · ` : ""}
+                  {lightbox.id}
+                </p>
+              </div>
+              <a
+                href={api.mediaFileUrl(lightbox.id)}
+                download={lightbox.name}
+                className="btn shrink-0"
+                data-variant="outline"
+                data-size="sm"
+              >
+                <Download className="size-3.5" />
+                <span>Download</span>
+              </a>
+            </header>
+            <section>
+              <div className="overflow-hidden rounded-md border border-border bg-black">
                 <img
                   src={api.mediaFileUrl(lightbox.id)}
                   alt={lightbox.name}
                   className={`max-h-[76vh] w-full object-contain ${grayscale ? "grayscale" : ""}`}
                 />
               </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+            </section>
+            <button
+              type="button"
+              className="btn"
+              data-variant="ghost"
+              data-size="icon-sm"
+              aria-label="Close dialog"
+              onClick={() => setLightbox(null)}
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }
